@@ -1,7 +1,7 @@
 Package: doobr
 Type: Package
 Title: Nonparametric Simulation of Future Sample Paths for Scenario Generation
-Version: 0.1.0
+Version: 0.1.0.9000
 Authors@R: c(
     person("Tommaso", "Ferrario", role = "aut"),
     person("Alan", "King", role = "aut"),

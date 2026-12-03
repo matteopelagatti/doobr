@@ -1,3 +1,16 @@
+# doobr (development version)
+
+* `var_target = "resid"` hands the conditional-scale learner the signed
+  first-step residuals as its response, for learners that choose their own
+  loss; its predict function returns a conditional variance.
+* `vlag_source = "res"` indexes the conditional-scale model by lags of the
+  signed residuals (out-of-fold when fitting, simulated innovations when
+  simulating), alongside `"y"` and `"sq_res"`.
+* `garch_model_fn()` / `garch_predict_fn()`: GARCH(1,1) and GJR-GARCH(1,1)
+  fitted by Gaussian quasi-maximum likelihood on the truncated
+  ARCH(infinity) form, for use with the two options above.
+* `print()` collapses runs of consecutive lags (`1-30`).
+
 # doobr 0.1.0
 
 First release.

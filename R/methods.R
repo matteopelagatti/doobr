@@ -1,3 +1,13 @@
+## "1, 7, 8, 9, 10" -> "1, 7-10": runs of three or more consecutive lags are
+## collapsed, so a GARCH truncation lag of 1:50 does not flood the console.
+format_lags <- function(lags) {
+  lags <- sort(unique(as.integer(lags)))
+  runs <- split(lags, cumsum(c(1L, diff(lags) != 1L)))
+  paste(vapply(runs, function(r)
+    if (length(r) >= 3L) sprintf("%d-%d", r[1L], r[length(r)])
+    else paste(r, collapse = ", "), character(1L)), collapse = ", ")
+}
+
 #' @export
 print.doob_fit <- function(x, ...) {
   s <- x$spec
@@ -6,12 +16,14 @@ print.doob_fit <- function(x, ...) {
               length(s$w),
               if (s$transform != "none") paste0(", transform = ", s$transform) else "",
               if (s$difference) ", differenced" else ""))
-  cat(sprintf("  mean lags     : %s\n", paste(s$mlags, collapse = ", ")))
+  cat(sprintf("  mean lags     : %s\n", format_lags(s$mlags)))
   cat(sprintf("  scale model   : %s\n",
               if (!s$has_var) "constant (out-of-fold residual variance)"
               else sprintf("lags %s on %s, target = %s",
-                           paste(s$vlags, collapse = ", "),
-                           if (s$vlag_source == "y") "the series" else "squared residuals",
+                           format_lags(s$vlags),
+                           switch(s$vlag_source, y = "the series",
+                                  sq_res = "squared residuals",
+                                  res = "residuals"),
                            s$var_target)))
   cat(sprintf("  cross-fitting : %d folds of length %d, horizon %d\n",
               x$n_folds, x$fold_length, x$horizon))

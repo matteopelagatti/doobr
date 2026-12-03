@@ -86,11 +86,13 @@ doob_tree <- function(object, horizon = NULL, branching, newxreg = NULL,
   mlags <- spec$mlags; vlags <- spec$vlags
   mln <- paste0("lag", mlags); vln <- paste0("lag", vlags)
   Mw  <- max(c(mlags, if (spec$vlag_source == "y") vlags else 0L))
-  Mq  <- if (spec$vlag_source == "sq_res") max(vlags) else 0L
+  Mq  <- if (spec$has_var && spec$vlag_source != "y") max(vlags) else 0L
 
-  ## node state: the tail of the modelling series and of the squared residuals
+  ## node state: the tail of the modelling series and of the residual-based
+  ## state of the conditional-scale model (squared or signed residuals)
   root <- list(w = utils::tail(spec$w, Mw),
-               q = if (Mq > 0L) utils::tail(spec$sq_series, Mq) else numeric(0),
+               q = if (Mq > 0L) utils::tail(residual_state_series(spec), Mq)
+                   else numeric(0),
                level = spec$y_last, prob = 1)
 
   nodes <- data.frame(id = 1L, parent = NA_integer_, stage = 0L,
@@ -119,8 +121,7 @@ doob_tree <- function(object, horizon = NULL, branching, newxreg = NULL,
               else stats::setNames(st$q[length(st$q) - vlags + 1L], vln)
         g  <- as.numeric(spec$predict_variance_fn(object$models$scale, vl, xt))
         if (!is.finite(g)) g <- 0
-        v_raw <- if (spec$var_target == "squared") max(g, .EPS)
-                 else exp(2 * min(max(g, -.LAM_CAP), .LAM_CAP))
+        v_raw <- raw_variance(spec$var_target, g)
       }
       sd_t <- spec$c_hat * min(max(sqrt(v_raw), spec$s_lo), spec$s_hi)
 
@@ -133,7 +134,8 @@ doob_tree <- function(object, horizon = NULL, branching, newxreg = NULL,
           cond_prob = qb$probs[j], prob = st$prob * qb$probs[j])
         new_states[[length(new_states) + 1L]] <- list(
           w = c(st$w[-1L], inc),
-          q = if (Mq > 0L) c(st$q[-1L], (inc - mt)^2) else numeric(0),
+          q = if (Mq > 0L) c(st$q[-1L], residual_state(spec$vlag_source, inc - mt))
+              else numeric(0),
           level = level, prob = st$prob * qb$probs[j])
         next_id <- next_id + 1L
       }

@@ -16,8 +16,8 @@ doob_fit(
   xreg = NULL,
   transform = c("none", "log", "sqrt"),
   difference = FALSE,
-  var_target = c("squared", "logabs"),
-  vlag_source = c("y", "sq_res"),
+  var_target = c("squared", "logabs", "resid"),
+  vlag_source = c("y", "sq_res", "res"),
   n_folds = NULL,
   fold_length = NULL,
   purge = NULL,
@@ -68,14 +68,24 @@ modelling; simulated paths are mapped back automatically.}
 \item{difference}{Logical; model the first difference of the (transformed)
 series and integrate simulated paths back.}
 
-\item{var_target}{`"squared"` fits the conditional-scale learner to the
-squared residuals by least squares; `"logabs"` fits it to
-\eqn{\log|\hat\varepsilon|}, which guarantees positivity and needs only
-\eqn{\mathrm{Var}(\log|\eta|) < \infty} instead of \eqn{E\eta^4 < \infty}.}
+\item{var_target}{Response handed to the conditional-scale learner.
+`"squared"` fits it to the squared residuals by least squares; `"logabs"`
+fits it to \eqn{\log|\hat\varepsilon|}, which guarantees positivity and
+needs only \eqn{\mathrm{Var}(\log|\eta|) < \infty} instead of
+\eqn{E\eta^4 < \infty}; `"resid"` hands it the signed first-step residuals
+\eqn{\hat\varepsilon_t} themselves, for learners that choose their own loss
+-- a GARCH-type model fitted by Gaussian quasi-maximum likelihood such as
+[garch_model_fn()], for instance.  With `"squared"` and `"resid"` the
+predict function must return a conditional *variance*; with `"logabs"`, a
+log standard deviation.}
 
-\item{vlag_source}{`"y"` (default) indexes the conditional-scale model by
-lags of the modelling series, so the state is fully observed; `"sq_res"`
-reproduces the older behaviour of indexing it by lagged squared residuals.}
+\item{vlag_source}{State of the conditional-scale model.  `"y"` (default)
+indexes it by lags of the modelling series, so the state is fully
+observed; `"sq_res"` by lagged squared residuals; `"res"` by lagged signed
+residuals, which GARCH-type learners need (the sign is what an asymmetric,
+leverage term responds to).  With `"sq_res"` and `"res"` the lags are of
+out-of-fold residuals when fitting and of the simulated innovations when
+simulating.}
 
 \item{n_folds}{Number of folds; `NULL` partitions the whole usable range.}
 

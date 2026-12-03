@@ -4,17 +4,21 @@
 ## difference = TRUE).  `scale_const` is the constant paired with `pool`: the
 ## two must always move together, so that a leave-one-fold-out bank is used with
 ## its own constant.
-run_recursion <- function(spec, mean_model, var_model, w_hist, sq_hist,
+## `q_hist` is the history of the residual-based state of the conditional-scale
+## model (squared or signed residuals; see residual_state()), or NULL when that
+## model is indexed by lags of the series.
+run_recursion <- function(spec, mean_model, var_model, w_hist, q_hist,
                           pool, eff_h, nsim, xreg_fut, scale_const) {
   mlags <- spec$mlags; vlags <- spec$vlags
   mln <- paste0("lag", mlags); vln <- paste0("lag", vlags)
   nh  <- length(w_hist)
-  nq  <- if (spec$vlag_source == "sq_res") length(sq_hist) else 0L
+  res_state <- spec$has_var && spec$vlag_source != "y"
+  nq  <- if (res_state) length(q_hist) else 0L
   out <- matrix(NA_real_, nrow = eff_h, ncol = nsim)
 
   for (s in seq_len(nsim)) {
     wb <- c(w_hist, numeric(eff_h))
-    qb <- if (spec$vlag_source == "sq_res") c(sq_hist, numeric(eff_h)) else NULL
+    qb <- if (res_state) c(q_hist, numeric(eff_h)) else NULL
     for (t in seq_len(eff_h)) {
       iy <- nh + t
       yl <- stats::setNames(wb[iy - mlags], mln)
@@ -28,14 +32,13 @@ run_recursion <- function(spec, mean_model, var_model, w_hist, sq_hist,
               else stats::setNames(qb[nq + t - vlags], vln)
         g  <- as.numeric(spec$predict_variance_fn(var_model, vl, xt))
         if (!is.finite(g)) g <- 0
-        v_raw <- if (spec$var_target == "squared") max(g, .EPS)
-                 else exp(2 * min(max(g, -.LAM_CAP), .LAM_CAP))
+        v_raw <- raw_variance(spec$var_target, g)
       }
       ## the RAW scale is clipped to the admissible range, then multiplied by
       ## the constant paired with `pool`
       sd_t <- scale_const * min(max(sqrt(v_raw), spec$s_lo), spec$s_hi)
       wb[iy] <- mt + sd_t * sample(pool, 1L)
-      if (spec$vlag_source == "sq_res") qb[nq + t] <- (wb[iy] - mt)^2
+      if (res_state) qb[nq + t] <- residual_state(spec$vlag_source, wb[iy] - mt)
     }
     out[, s] <- wb[(nh + 1L):(nh + eff_h)]
   }
@@ -138,7 +141,8 @@ simulate.doob_fit <- function(object, nsim = 100L, seed = NULL,
   nsim <- as.integer(nsim)
   stopifnot(nsim >= 1L)
   raw <- run_recursion(spec, object$models$mean, object$models$scale,
-                       spec$w, spec$sq_series, object$bank, horizon, nsim,
+                       spec$w, residual_state_series(spec), object$bank,
+                       horizon, nsim,
                        newxreg, spec$c_hat)
   both <- to_original(spec, raw, spec$y_last)
   smear <- if (spec$transform == "none") rep(1, horizon)

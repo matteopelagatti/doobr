@@ -29,8 +29,7 @@ evaluate_folds <- function(object, nsim, xreg_hist, z_raw, w, y_t) {
     raw <- run_recursion(spec, object$models$fold_mean[[k]],
                          object$models$fold_scale[[k]],
                          w[seq_len(start - 1L)],
-                         if (spec$vlag_source == "sq_res")
-                           spec$sq_series[seq_len(start - 1L)] else NULL,
+                         residual_state_series(spec)[seq_len(start - 1L)],
                          fb$bank, eff_h, nsim,
                          if (is.null(xreg_hist)) NULL
                          else xreg_hist[start:(start + eff_h - 1L), , drop = FALSE],

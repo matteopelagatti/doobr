@@ -27,6 +27,26 @@ check_transform <- function(name, y) {
   .transforms[[name]]
 }
 
+## Residual-based state of the conditional-scale model ----------------------
+## vlag_source = "sq_res" lags the squared residuals, "res" the signed ones.
+## The same map is applied to out-of-fold residuals when fitting and to the
+## simulated innovations when simulating, so the two can never disagree.
+residual_state <- function(vlag_source, e) if (vlag_source == "sq_res") e^2 else e
+
+## The stored history of that state, for the forward recursion.
+residual_state_series <- function(spec)
+  switch(spec$vlag_source,
+         sq_res = spec$sq_series,
+         res    = spec$res_series,
+         NULL)
+
+## Raw conditional variance from the conditional-scale learner's output.
+## "squared" and "resid" learners return a variance; "logabs" a log sd.
+raw_variance <- function(var_target, g) {
+  if (var_target == "logabs") exp(2 * pmin(pmax(g, -.LAM_CAP), .LAM_CAP))
+  else pmax(g, .EPS)
+}
+
 ## MAD-based scale, with a root-mean-square fallback -------------------------
 robust_sd <- function(x) {
   x <- x[is.finite(x)]

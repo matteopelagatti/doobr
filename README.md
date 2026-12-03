@@ -50,6 +50,23 @@ predict_fn(model, lags_vec, xreg_row) -> scalar
 
 Adapters for linear models, random forests, SVMs and XGBoost are included.
 
+The conditional-scale learner can be fitted to the squared residuals
+(`var_target = "squared"`), to their log absolute value (`"logabs"`), or to the
+signed first-step residuals themselves (`"resid"`), and indexed by lags of the
+series (`vlag_source = "y"`), of the squared residuals (`"sq_res"`) or of the
+signed residuals (`"res"`). The last pair is what GARCH-type models need; a
+GARCH(1,1) / GJR-GARCH(1,1) adapter fitted by Gaussian QML is included:
+
+```r
+fit <- doob_fit(
+  y, horizon = 10,
+  mean_model_fn = lm_model_fn, mlags = 1, predict_mean_fn = lm_predict_fn,
+  variance_model_fn = function(y, L, x) garch_model_fn(y, L, x, gjr = TRUE),
+  predict_variance_fn = garch_predict_fn, vlags = 1:30,
+  var_target = "resid", vlag_source = "res"
+)
+```
+
 ## What it checks
 
 - **Martingale-difference tests on both estimation steps** — on the residuals,

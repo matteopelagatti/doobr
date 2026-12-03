@@ -204,11 +204,54 @@ check `length(fit$bank)` before suspecting the estimator.
 
 ## 11. Pending
 
-- **V3 (Gaussian QML) is specified in `DESIGN.md` but not implemented.** It
-  needs a custom objective, so it cannot use a stock least-squares learner; the
-  adapter interface would need a loss argument.
+- **V3 (Gaussian QML) has a slot but only a parametric learner.**
+  `var_target = "resid"` (§12) gives a learner the signed residuals and lets it
+  choose its loss, so V3 no longer needs a loss argument in the adapter
+  interface; `garch_model_fn` is the one learner provided. A nonparametric V3
+  (boosting with the QML objective) would use the same slot.
 - **The pooled rank test is mildly liberal.** Under a correctly specified model
   it rejects 12–14% of the time at the nominal 5%, because ranks at adjacent
   steps within a fold are treated as independent when they are positively
   dependent. Either document the baseline or use one rank per fold.
 - **Multivariate extension**, which is where stochastic regressors belong.
+
+---
+
+## 12. Signed residuals as response and as state (`"resid"`, `"res"`)
+
+**Decision.** `var_target = "resid"` passes the signed out-of-fold residuals to
+the conditional-scale learner as its response; its predict function returns a
+conditional *variance*, with the same link, clamp and admissible range as
+`"squared"`. `vlag_source = "res"` indexes the scale model by lags of the signed
+residuals, and the simulator feeds it the signed simulated innovations
+$w_t - \hat\mu_t$. The model memory is $M_\mu + M_v$, as for `"sq_res"`.
+
+**Why.** GARCH-type learners are fitted by quasi-likelihood on $\hat\varepsilon$,
+not by least squares on a transform of it, and an asymmetric (GJR, EGARCH)
+specification needs the sign, which both `"squared"` and `"logabs"` discard.
+The two options are independent: `"resid"` with `"y"` lags is a V3 learner on a
+fully observed state; `"squared"` with `"res"` lags lets a least-squares learner
+see the sign of past shocks.
+
+**`garch_model_fn`.** The single-row predict contract gives a learner a finite
+window and no lagged variance, so GARCH(1,1) is unrolled into ARCH($\infty$) and
+truncated at $p$ = `max(vlags)`, with the remainder $\beta^p\sigma^2_{t-p}$
+backcast by the mean squared residual. Every row carries its own window, so the
+fit needs no contiguous sample — the cross-fitting training sets, which have
+holes, are used as they are. Verified: with $p = 250$ the truncated variance
+matches the exact recursion to $10^{-8}$; on a simulated GJR-GARCH
+($\alpha = 0.05$, $\gamma = 0.1$, $\beta = 0.85$, $n = 1500$, $p = 40$) QML gives
+0.050 / 0.107 / 0.837, `c_hat = 1.004`, and all four calibration tests pass.
+
+**Cost, accepted knowingly.** With residual lags the state contains a generated
+regressor, with the first-order contamination §3 describes; this is the price of
+GARCH memory and the reason `"y"` stays the default. Purging and the usable range
+grow by $M_v$, and the first $M_v$ residuals of the series never enter the scale
+model, so a long truncation lag costs bank atoms: keep $p$ at the smallest value
+for which $\hat\beta^p$ is negligible.
+
+**Invariants unchanged.** The bank, the scale constant and the exclusion rule
+act on the raw variance after the learner, so they do not depend on what the
+learner was fed. Tested: `"res"` with a learner that squares its lags reproduces
+`"sq_res"`, and `"resid"` with one that squares its response reproduces
+`"squared"`, to $10^{-12}$ in bank, constant, evaluation scores, paths and tree.

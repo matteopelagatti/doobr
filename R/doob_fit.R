@@ -37,13 +37,23 @@
 #'   modelling; simulated paths are mapped back automatically.
 #' @param difference Logical; model the first difference of the (transformed)
 #'   series and integrate simulated paths back.
-#' @param var_target `"squared"` fits the conditional-scale learner to the
-#'   squared residuals by least squares; `"logabs"` fits it to
-#'   \eqn{\log|\hat\varepsilon|}, which guarantees positivity and needs only
-#'   \eqn{\mathrm{Var}(\log|\eta|) < \infty} instead of \eqn{E\eta^4 < \infty}.
-#' @param vlag_source `"y"` (default) indexes the conditional-scale model by
-#'   lags of the modelling series, so the state is fully observed; `"sq_res"`
-#'   reproduces the older behaviour of indexing it by lagged squared residuals.
+#' @param var_target Response handed to the conditional-scale learner.
+#'   `"squared"` fits it to the squared residuals by least squares; `"logabs"`
+#'   fits it to \eqn{\log|\hat\varepsilon|}, which guarantees positivity and
+#'   needs only \eqn{\mathrm{Var}(\log|\eta|) < \infty} instead of
+#'   \eqn{E\eta^4 < \infty}; `"resid"` hands it the signed first-step residuals
+#'   \eqn{\hat\varepsilon_t} themselves, for learners that choose their own loss
+#'   -- a GARCH-type model fitted by Gaussian quasi-maximum likelihood such as
+#'   [garch_model_fn()], for instance.  With `"squared"` and `"resid"` the
+#'   predict function must return a conditional *variance*; with `"logabs"`, a
+#'   log standard deviation.
+#' @param vlag_source State of the conditional-scale model.  `"y"` (default)
+#'   indexes it by lags of the modelling series, so the state is fully
+#'   observed; `"sq_res"` by lagged squared residuals; `"res"` by lagged signed
+#'   residuals, which GARCH-type learners need (the sign is what an asymmetric,
+#'   leverage term responds to).  With `"sq_res"` and `"res"` the lags are of
+#'   out-of-fold residuals when fitting and of the simulated innovations when
+#'   simulating.
 #' @param n_folds Number of folds; `NULL` partitions the whole usable range.
 #' @param fold_length Fold length; defaults to `horizon`.
 #' @param purge Observations within `purge` of a fold are dropped from that
@@ -110,8 +120,8 @@ doob_fit <- function(y, horizon,
                      xreg = NULL,
                      transform = c("none", "log", "sqrt"),
                      difference = FALSE,
-                     var_target = c("squared", "logabs"),
-                     vlag_source = c("y", "sq_res"),
+                     var_target = c("squared", "logabs", "resid"),
+                     vlag_source = c("y", "sq_res", "res"),
                      n_folds = NULL, fold_length = NULL, purge = NULL,
                      trim_q = 0.01,
                      sigma_floor_frac = 0.05, sigma_ceiling_mult = 3,
@@ -163,7 +173,7 @@ doob_fit <- function(y, horizon,
   xr <- function(idx) if (is.null(xreg_hist)) NULL else xreg_hist[idx, , drop = FALSE]
 
   ## ---- memory, usable range, folds ---------------------------------------
-  M <- if (has_var && vlag_source == "sq_res") M_m + M_v
+  M <- if (has_var && vlag_source %in% c("sq_res", "res")) M_m + M_v
        else if (has_var) max(M_m, M_v) else M_m
   if (is.null(purge)) purge <- M
   purge <- as.integer(purge)
@@ -219,6 +229,8 @@ doob_fit <- function(y, horizon,
   } else {
     if (var_target == "squared") {
       resp_all <- oof_resid^2
+    } else if (var_target == "resid") {
+      resp_all <- oof_resid
     } else {
       absr <- abs(oof_resid[fitted_idx]); absr <- absr[is.finite(absr) & absr > 0]
       tau  <- max(if (length(absr)) unname(stats::quantile(absr, trim_q)) else .EPS, .EPS)
@@ -229,7 +241,8 @@ doob_fit <- function(y, horizon,
       vlag_of <- function(idx) build_lag_matrix(w, idx, vlags)
       keep_ok <- function(idx) idx
     } else {
-      sq <- rep(NA_real_, n_w); sq[fitted_idx] <- oof_resid[fitted_idx]^2
+      sq <- rep(NA_real_, n_w)
+      sq[fitted_idx] <- residual_state(vlag_source, oof_resid[fitted_idx])
       vlag_of <- function(idx) build_lag_matrix(sq, idx, vlags)
       keep_ok <- function(idx)
         idx[vapply(idx, function(i) all(is.finite(sq[i - vlags])), logical(1L))]
@@ -251,7 +264,7 @@ doob_fit <- function(y, horizon,
       oof_g[fo] <- predict_rows(predict_variance_fn, vm, vlag_of(fo), xr(fo))
     }
     valid <- fitted_idx[is.finite(oof_g[fitted_idx])]
-    oof_vraw[valid] <- if (var_target == "squared")
+    oof_vraw[valid] <- if (var_target != "logabs")
       pmax(oof_g[valid], .EPS)
     else
       pmax(exp(2 * pmin(pmax(oof_g[valid], -.LAM_CAP), .LAM_CAP)), .EPS)
@@ -295,7 +308,8 @@ doob_fit <- function(y, horizon,
 
   oof_var <- rep(NA_real_, n_w)
   oof_var[bank_idx] <- oof_vraw[bank_idx] * c_hat^2
-  sq_series <- ifelse(is.finite(oof_resid), oof_resid^2, NA_real_)
+  sq_series  <- ifelse(is.finite(oof_resid), oof_resid^2, NA_real_)
+  res_series <- ifelse(is.finite(oof_resid), oof_resid, NA_real_)
 
   ## =======================================================================
   ## full-sample refit (the conditional scale is refitted on OUT-OF-FOLD
@@ -305,10 +319,14 @@ doob_fit <- function(y, horizon,
   full_mean <- mean_model_fn(w[usable], build_lag_matrix(w, usable, mlags), xr(usable))
   full_var  <- NULL
   if (has_var) {
-    resp_full <- if (var_target == "squared") oof_resid[bank_idx]^2
-                 else log(pmax(abs(oof_resid[bank_idx]), tau))
-    Xfull <- if (vlag_source == "y") build_lag_matrix(w, bank_idx, vlags)
-             else build_lag_matrix(sq_series, bank_idx, vlags)
+    resp_full <- switch(var_target,
+                        squared = oof_resid[bank_idx]^2,
+                        resid   = oof_resid[bank_idx],
+                        logabs  = log(pmax(abs(oof_resid[bank_idx]), tau)))
+    Xfull <- switch(vlag_source,
+                    y      = build_lag_matrix(w, bank_idx, vlags),
+                    sq_res = build_lag_matrix(sq_series, bank_idx, vlags),
+                    res    = build_lag_matrix(res_series, bank_idx, vlags))
     good  <- stats::complete.cases(Xfull) & is.finite(resp_full)
     full_var <- variance_model_fn(resp_full[good], Xfull[good, , drop = FALSE],
                                   xr(bank_idx[good]))
@@ -321,6 +339,7 @@ doob_fit <- function(y, horizon,
     var_target = var_target, vlag_source = vlag_source,
     c_hat = c_hat, const_v = const_v, s_lo = s_lo, s_hi = s_hi,
     trf = trf, w = w, y_last = y_t[length(y_t)], sq_series = sq_series,
+    res_series = res_series,
     n_xreg = if (is.null(xreg_hist)) 0L else ncol(xreg_hist)
   )
 

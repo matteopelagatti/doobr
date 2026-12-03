@@ -30,6 +30,12 @@ at a cost of $O(\beta^p)$. The payoff is that $Z_{t-1}$ is fully observed, so
 the second estimation step has a generated *regressand* only, never a generated
 *regressor*.
 
+This is the default, not a restriction: the scale model may instead be indexed
+by lagged squared or signed out-of-fold residuals (`vlag_source = "sq_res"` /
+`"res"`), which is how GARCH-type learners are used. GARCH memory is then
+truncated at $p$ lags of $\hat\varepsilon$, still $O(\beta^p)$, and the price is
+a generated regressor (`DECISIONS.md` §3, §12).
+
 **The location–scale assumption is not cosmetic.** A pooled innovation bank is
 valid only if the conditional law has a shape that does not depend on the state.
 A martingale difference with unit conditional variance may still have
@@ -74,9 +80,14 @@ Three losses, none dominant.
 | at $\varepsilon\approx 0$ | harmless | fatal (trim) | graceful |
 | any LS learner | yes | yes | no |
 
-V1 and V2 are implemented. **V3 is not yet implemented** and is the natural next
-addition: it keeps V1's target and robustness while gaining positivity and a
-homoskedastic score, at the cost of a custom objective.
+V1 and V2 are implemented as `var_target = "squared"` and `"logabs"`. V3 has no
+stock least-squares form, so it enters through `var_target = "resid"`: the
+learner receives the signed residuals $\hat\varepsilon_t$ and chooses its own
+loss, returning $\sigma^2$ on V1's link. `garch_model_fn` is V3 with a
+(GJR-)GARCH(1,1) parametrisation of $g$; a nonparametric V3 learner (boosting
+with the Gaussian QML objective) fits the same slot. Its sign is available, so
+asymmetric (leverage) specifications are expressible, which no response in the
+table above allows.
 
 For V2, least squares estimates $\log\sigma_0 + \kappa$ with
 $\kappa = \mathbb E\log\lvert\eta\rvert \approx -0.635$ for Gaussian
