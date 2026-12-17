@@ -32,3 +32,21 @@ First release.
   easy to get wrong, and `vignette("electricity")` for a worked application.
 * `itaload`: Italian daily electricity load with temperature and the Italian
   calendar, 2023-01-01 to 2025-09-30, as used in the applied example.
+* **The step-2 martingale test is now standardised by the fitted conditional
+  variance.** `doob_fit()` tests `E[eps^2/v - 1 | F] = 0` instead of
+  `E[eps^2 - v | F] = 0`. The two state the same null, but the raw regressand is
+  heteroskedastic in the lagged values the test regresses on and is badly
+  oversized when the conditional variance varies strongly: with the true
+  variance supplied it rejects 25.5% of the time at a nominal 5%, against 3.7%
+  for the standardised form. `var_test = "raw"` restores the previous
+  behaviour for reproducing earlier results. This changes `md$step2`; see
+  `DECISIONS.md` section 13.
+* `calibration_tests()` gains `rank_pool`. The rank histogram's null bin
+  probabilities are now proportional to the number of integer ranks per bin
+  rather than uniform, and ranks are binned by integer arithmetic so the result
+  cannot depend on interval closure. `rank_pool = "cluster"` keeps every rank
+  but estimates the covariance of the bin proportions between folds, which is
+  correctly sized where the default pooling is liberal; `"folds"` keeps one rank
+  per fold. The default remains `"steps"`, the previous behaviour. See
+  `DECISIONS.md` section 14.
+

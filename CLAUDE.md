@@ -110,6 +110,28 @@ These are enforced by `tests/testthat/` and must stay true:
   cooling degree days all fail to remove. Unexplained; stated as such in the
   vignette. Do not claim it is fixed.
 
+- **The step-2 regressand must be standardised.** `eps^2 - v` has conditional
+  variance proportional to `v^2`, a function of the very lagged values the test
+  regresses on; `eps^2/v - 1` has constant conditional variance. With the true
+  variance supplied the F test on the raw form rejects 25.5% at a nominal 5%,
+  against 3.7% standardised. `var_test = "standardised"` is the default and
+  `"raw"` exists only to reproduce older output; do not swap the default back.
+  See `DECISIONS.md` section 13.
+
+- **The rank histogram is liberal by default, and the fix is an argument.**
+  Pooling all `n_folds * horizon` ranks treats positively dependent ranks
+  (within-fold correlation 0.33-0.36) as independent, so under the oracle it
+  rejects 10-15% at a nominal 5%. `calibration_tests(rank_pool = "cluster")` is
+  correctly sized and more powerful than `"folds"`. The default is still
+  `"steps"` so published numbers do not move; see `DECISIONS.md` section 14.
+- **Do not bin ranks with floating-point edges.** R's `cut()` closes intervals
+  on the right and NumPy's `histogram` on the left, so a rank exactly on an edge
+  went to different bins and broke cross-language agreement silently. Both
+  packages bin by integer arithmetic now, pinned by `rank_windows.csv`. In R
+  remember that `%/%` binds tighter than `*`: the parentheses in `bin_of()` are
+  load-bearing, and without them every rank lands in bin 1 and the test returns
+  `NaN`.
+
 ## Vignettes
 
 Two, both run live at build time: `vignettes/doobr.Rmd` (~13 s) and

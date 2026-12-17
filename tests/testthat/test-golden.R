@@ -36,3 +36,35 @@ test_that("the golden fixture is reproduced", {
                  tolerance = 1e-8, info = q)
   }
 })
+
+## ---------------------------------------------------------------------------
+## Cross-language parity of the rank histogram, all three poolings.
+##
+## These values were produced by doobpy from the same inst/extdata CSV and must
+## match to 1e-9. The fixture exists because two separate bugs broke agreement
+## silently:
+##   * floating-point bin edges -- R's cut() closes intervals on the right and
+##     NumPy's histogram on the left, so a rank landing exactly on an edge went
+##     to different bins. Both now bin by integer arithmetic.
+##   * the per-fold variant picked a different element (R is 1-indexed).
+## ---------------------------------------------------------------------------
+
+test_that("the rank histogram matches doobpy for every pooling", {
+  f <- system.file("extdata", "rank_windows.csv", package = "doobr")
+  skip_if(f == "", "fixture not installed")
+  M  <- as.matrix(utils::read.csv(f, header = FALSE))
+  h  <- 10L; K <- nrow(M) %/% h
+  ws <- lapply(seq_len(K), function(k) M[((k - 1L) * h + 1L):(k * h), , drop = FALSE])
+
+  expected <- list(steps   = c(stat = 7.1979365079,  pval = 0.6165197774),
+                   cluster = c(stat = 1.0423027688,  pval = 0.4410538637),
+                   folds   = c(stat = 10.2793650794, pval = 0.3283461198))
+  for (pl in names(expected)) {
+    o <- calibration_tests(ws, rank_pool = pl)
+    expect_identical(o$rank$pool, pl)
+    expect_equal(unname(o$rank$chisq$statistic), expected[[pl]][["stat"]],
+                 tolerance = 1e-9, info = pl)
+    expect_equal(o$rank$pval, expected[[pl]][["pval"]],
+                 tolerance = 1e-9, info = pl)
+  }
+})

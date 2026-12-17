@@ -206,9 +206,15 @@ samples. **Band depth** is a path-level test; a p-value near one means the
 realised path is *more* central than the simulated ones, i.e. the ensemble is
 too dispersed as a trajectory even if each marginal looks fine.
 
-The pooled rank test is mildly liberal — it treats ranks at adjacent steps
-within a fold as independent when they are positively dependent — so read it
-against a baseline from a correctly specified model rather than against 0.05.
+The rank test pools, by default, the ranks of all steps of all folds and treats
+them as independent, when ranks at adjacent steps of one fold are positively
+dependent. It is therefore liberal: under a correctly specified model it rejects
+10 to 15 per cent of the time at a nominal 5 per cent, so read it against a
+baseline rather than against 0.05. `calibration_tests(rank_pool = "cluster")`
+keeps every rank but estimates the covariance of the bin proportions between
+folds, which is correctly sized and is the better choice for new work;
+`"folds"` keeps one rank per fold and is correctly sized too, at the cost of
+discarding most of them.
 
 ## Scenario trees
 

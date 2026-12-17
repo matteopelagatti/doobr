@@ -255,3 +255,99 @@ act on the raw variance after the learner, so they do not depend on what the
 learner was fed. Tested: `"res"` with a learner that squares its lags reproduces
 `"sq_res"`, and `"resid"` with one that squares its response reproduces
 `"squared"`, to $10^{-12}$ in bank, constant, evaluation scores, paths and tree.
+
+---
+
+## 13. The step-2 diagnostic is standardised by the fitted variance
+
+**Decision.** `doob_fit(var_test = "standardised")` is the default: step 2 tests
+$\E[\hat\varepsilon_t^2/\hat v_t-1\mid\F_{t-1}]=0$ rather than
+$\E[\hat\varepsilon_t^2-\hat v_t\mid\F_{t-1}]=0$. `"raw"` keeps the old
+form for reproducing earlier output.
+
+**Why.** The two state the same null and are not the same test. With
+$\hat\varepsilon_t=\sqrt{\hat v_t}\,z_t$,
+
+| regressand | conditional variance |
+|---|---|
+| raw, $\hat\varepsilon_t^2-\hat v_t$ | $\hat v_t^2\,\mathrm{Var}(z_t^2)$ |
+| standardised, $\hat\varepsilon_t^2/\hat v_t-1$ | $\mathrm{Var}(z_t^2)$ |
+
+The raw regressand is heteroskedastic **in a function of the very lagged values
+the test regresses on**, which is the worst case for any statistic that assumes
+homoskedastic errors.
+
+**Measured.** 400 replications, $n=2000$, with the TRUE conditional variance
+supplied so that the null holds exactly and every rejection is size. Design A is
+$\sigma_0^2=0.2+0.3x^2$, whose conditional variance spans a factor 1247 across
+states; design B is $\log\sigma_0=-0.9+0.25x$, a factor 49.
+
+| design | statistic | raw | standardised |
+|---|---|---|---|
+| A | F | **0.255** | **0.037** |
+| A | HC3 | 0.168 | 0.120 |
+| A | WildBoot | 0.070 | 0.033 |
+| B | F | 0.075 | 0.037 |
+| B | HC3 | 0.158 | 0.120 |
+| B | WildBoot | 0.050 | 0.033 |
+
+The standardisation makes even the plain F test usable for step 2, where before
+only the wild bootstrap was safe. HC3 stays oversized either way, consistent
+with the MDH paper's finding that the HC3 Wald is liberal.
+
+**Consequence for earlier results.** This changes `md$step2`. Any table computed
+with the raw form has to be regenerated. Nothing else moves: the golden fixture
+holds fit quantities only, not p-values.
+
+**Invariant worth keeping.** Under a constant conditional variance the two
+regressands differ by a constant factor, so a scale-invariant statistic returns
+the identical p-value; the tests assert this to $10^{-12}$. That pins the change
+down as a change of scale, not of hypothesis. Cross-language parity of `step2`
+was checked in both modes to twelve decimals against doobpy.
+
+---
+
+## 14. The rank histogram: bin probabilities, and pooling dependent ranks
+
+**Decision.** Null bin probabilities proportional to the number of integer
+ranks per bin; binning by integer arithmetic, not floating-point edges; and a
+`rank_pool` argument offering `"steps"` (the default and historical
+behaviour), `"cluster"` and `"folds"`.
+
+**Why, and the three separate defects this fixes.**
+
+*Unequal bins assumed equal.* With $m$ paths the rank takes $m+1$ integer
+values, binned into `nb = min(m + 1, 10)` bins. Unless `nb` divides $m+1$ the
+bins hold unequal numbers of ranks -- with $m=200$, one bin holds 21 and the
+other nine hold 20 -- yet the test was run against $p_i=1/nb$. Real, but small:
+the implied non-centrality is 0.223 at $N=1000$, moving size from 0.050 to
+0.057. Fixed because it is free, not because it mattered.
+
+*Pooling positively dependent ranks.* This is the one that mattered. The
+measured within-fold correlation of consecutive ranks is 0.33--0.36 in the
+Monte Carlo designs, so pooling all `n_folds * horizon` ranks and treating them
+as independent overstates the effective sample size. Under the oracle -- the
+true $\mu_0$ and $\sigma_0$ handed to the simulator, so the ranks are exactly
+uniform -- the pooled test rejects 10.5% (design A) and 14.7% (design B) of the
+time at a nominal 5%. `"folds"` (one rank per fold) gives 4.7% and 6.3%;
+`"cluster"` (every rank kept, covariance of the bin proportions estimated
+between folds, Hotelling-type Wald) gives 2.0% and 5.3% while being *more*
+powerful than `"folds"` where it counts: on the heavy-tailed V1 cell it rejects
+24.3% against 13.0%.
+
+**The default stays `"steps"`** so that published numbers do not change
+silently. New work should use `"cluster"`.
+
+*Cross-language divergence, caught by the parity fixture.* Two bugs, both
+silent. Floating-point bin edges made the result depend on interval closure,
+and R's `cut()` closes on the right while NumPy's `histogram` closes on the
+left, so a rank sitting exactly on an edge went to different bins in the two
+packages. Both now bin by integer arithmetic, which has no edge cases.
+Separately, the per-fold variant picked a different element in each language (R
+is 1-indexed). The fixture plus the expected statistics for all three poolings
+now pin this to 1e-9.
+
+**An R trap worth remembering.** `%/%` binds tighter than `*`, so
+`(x - 1) * nb %/% (m + 1)` evaluates `nb %/% (m + 1)` first, which is 0 whenever
+`nb < m + 1`. Every rank then lands in bin 1 and the test returns `NaN`. The
+parentheses in `bin_of()` are load-bearing.

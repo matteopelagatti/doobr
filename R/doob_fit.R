@@ -65,6 +65,19 @@
 #'   diagnostics.
 #' @param nsim_eval Number of paths simulated per evaluation fold.
 #' @param run_md_test Logical; run the martingale-difference tests.
+#' @param var_test Form of the step-2 regressand.  `"standardised"` (default)
+#'   tests \eqn{E[\hat\varepsilon_t^2/\hat v_t - 1 \mid F_{t-1}] = 0};
+#'   `"raw"` tests \eqn{E[\hat\varepsilon_t^2 - \hat v_t \mid F_{t-1}] = 0}.
+#'   The two state the same null, but not the same test: writing
+#'   \eqn{\hat\varepsilon_t = \sqrt{\hat v_t}\,z_t}, the raw regressand has
+#'   conditional variance \eqn{\hat v_t^2 \mathrm{Var}(z_t^2)}, which varies
+#'   with the state and hence with the lagged values the test regresses on,
+#'   while the standardised one has the constant conditional variance
+#'   \eqn{\mathrm{Var}(z_t^2)}.  The raw form is therefore badly oversized when
+#'   the conditional variance varies strongly; `"raw"` is kept only to reproduce
+#'   results published before this became the default.  Under a constant
+#'   conditional variance the two differ by a constant factor and give the same
+#'   p-value for a scale-invariant statistic.
 #' @param md_lags,md_zero_mean,md_df,md_q,md_type,md_stat,md_B Arguments passed
 #'   to [md_test()].
 #' @param seed Optional integer seed.
@@ -127,6 +140,7 @@ doob_fit <- function(y, horizon,
                      sigma_floor_frac = 0.05, sigma_ceiling_mult = 3,
                      eval_folds = TRUE, nsim_eval = 200L,
                      run_md_test = TRUE,
+                     var_test = c("standardised", "raw"),
                      md_lags = NULL, md_zero_mean = TRUE,
                      md_df = 3L, md_q = 3L,
                      md_type = "random", md_stat = "WildBoot", md_B = 499L,
@@ -135,6 +149,7 @@ doob_fit <- function(y, horizon,
   transform   <- match.arg(transform)
   var_target  <- match.arg(var_target)
   vlag_source <- match.arg(vlag_source)
+  var_test    <- match.arg(var_test)
   if (!is.null(seed)) set.seed(seed)
 
   mlags   <- as.integer(mlags)
@@ -361,7 +376,7 @@ doob_fit <- function(y, horizon,
     fold_length = h,
     horizon     = horizon,
     spec        = spec,
-    md          = list(step1 = NULL, step2 = NULL),
+    md          = list(step1 = NULL, step2 = NULL, var_test = var_test),
     eval        = NULL
   ), class = "doob_fit")
 
@@ -371,13 +386,22 @@ doob_fit <- function(y, horizon,
   if (run_md_test) {
     p1 <- md_test(oof_resid[bank_idx], lags = md_lags, zero_mean = md_zero_mean,
                   df = md_df, q = md_q, type = md_type, test = md_stat, B = md_B)
-    p2 <- md_test(oof_resid[bank_idx]^2 - oof_var[bank_idx], lags = md_lags,
+    ## The step-2 regressand is standardised by the fitted conditional
+    ## variance.  `eps^2 - v` has conditional variance proportional to v^2, a
+    ## function of the very lagged values the test regresses on; `eps^2/v - 1`
+    ## has constant conditional variance.  See DECISIONS.md.
+    step2 <- switch(var_test,
+                    standardised = oof_resid[bank_idx]^2 / oof_var[bank_idx] - 1,
+                    raw          = oof_resid[bank_idx]^2 - oof_var[bank_idx])
+    p2 <- md_test(step2, lags = md_lags,
                   zero_mean = md_zero_mean, df = md_df, q = md_q,
                   type = md_type, test = md_stat, B = md_B)
-    obj$md <- list(step1 = p1, step2 = p2)
+    obj$md <- list(step1 = p1, step2 = p2, var_test = var_test)
     if (verbose) {
       message(sprintf("MDH step 1  (eps_t         | F_t-1):  p = %.4f", p1))
-      message(sprintf("MDH step 2  (eps_t^2 - v_t | F_t-1):  p = %.4f", p2))
+      message(sprintf("MDH step 2  (%s | F_t-1):  p = %.4f",
+                      if (var_test == "standardised") "eps_t^2/v_t - 1"
+                      else "eps_t^2 - v_t  ", p2))
     }
   }
 

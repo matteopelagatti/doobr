@@ -21,6 +21,7 @@ Useful links:
 
 Authors:
 \itemize{
+  \item Matteo Pelagatti \email{matteo.pelagatti@unimib.it}
   \item Tommaso Ferrario
   \item Alan King
   \item Enza Messina

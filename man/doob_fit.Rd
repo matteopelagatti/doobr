@@ -27,6 +27,7 @@ doob_fit(
   eval_folds = TRUE,
   nsim_eval = 200L,
   run_md_test = TRUE,
+  var_test = c("standardised", "raw"),
   md_lags = NULL,
   md_zero_mean = TRUE,
   md_df = 3L,
@@ -105,6 +106,20 @@ diagnostics.}
 \item{nsim_eval}{Number of paths simulated per evaluation fold.}
 
 \item{run_md_test}{Logical; run the martingale-difference tests.}
+
+\item{var_test}{Form of the step-2 regressand.  `"standardised"` (default)
+tests \eqn{E[\hat\varepsilon_t^2/\hat v_t - 1 \mid F_{t-1}] = 0};
+`"raw"` tests \eqn{E[\hat\varepsilon_t^2 - \hat v_t \mid F_{t-1}] = 0}.
+The two state the same null, but not the same test: writing
+\eqn{\hat\varepsilon_t = \sqrt{\hat v_t}\,z_t}, the raw regressand has
+conditional variance \eqn{\hat v_t^2 \mathrm{Var}(z_t^2)}, which varies
+with the state and hence with the lagged values the test regresses on,
+while the standardised one has the constant conditional variance
+\eqn{\mathrm{Var}(z_t^2)}.  The raw form is therefore badly oversized when
+the conditional variance varies strongly; `"raw"` is kept only to reproduce
+results published before this became the default.  Under a constant
+conditional variance the two differ by a constant factor and give the same
+p-value for a scale-invariant statistic.}
 
 \item{md_lags, md_zero_mean, md_df, md_q, md_type, md_stat, md_B}{Arguments passed
 to [md_test()].}

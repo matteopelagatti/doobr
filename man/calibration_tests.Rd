@@ -4,7 +4,12 @@
 \alias{calibration_tests}
 \title{Calibration tests for simulated sample paths}
 \usage{
-calibration_tests(object, vs_p = 0.5, alpha = 0.05)
+calibration_tests(
+  object,
+  vs_p = 0.5,
+  alpha = 0.05,
+  rank_pool = c("steps", "cluster", "folds")
+)
 }
 \arguments{
 \item{object}{A `"doob_fit"` object fitted with `eval_folds = TRUE`, or a
@@ -14,6 +19,27 @@ fold, column 1 the realised path and the rest the simulated ones.}
 \item{vs_p}{Order of the variogram score used by the permutation test.}
 
 \item{alpha}{Significance level for the `reject` flags.}
+
+\item{rank_pool}{How the rank histogram handles the dependence between ranks
+at adjacent steps of the same fold.
+\describe{
+  \item{`"steps"`}{Default, and the historical behaviour: pool all
+    \eqn{K h} ranks and treat them as independent. This is liberal. The
+    measured within-fold correlation of consecutive ranks is around 0.35,
+    so under a correctly specified model it rejects 10 to 15 per cent of
+    the time at a nominal 5 per cent. Read it against a baseline obtained
+    from a correctly specified model rather than against `alpha`.}
+  \item{`"cluster"`}{Keep every rank, but estimate the covariance of the
+    bin proportions between folds and form a Hotelling-type Wald
+    statistic, so the dependence is absorbed rather than assumed away.
+    Correctly sized, and more powerful than `"folds"`. Falls back to the
+    pooled form when there are too few folds.}
+  \item{`"folds"`}{Keep one rank per fold. Correctly sized, but discards
+    all but one rank in every fold.}
+}
+All three use null bin probabilities proportional to the number of integer
+ranks falling in each bin, which are unequal unless the number of bins
+divides the number of paths plus one.}
 }
 \value{
 An object of class `"doob_calibration"` with components `rank`,

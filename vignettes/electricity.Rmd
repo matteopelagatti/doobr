@@ -263,14 +263,17 @@ hist(ct$rank$ranks, breaks = 12, col = "grey85", border = "white",
 ```
 
 The three blocks answer different questions, and here they disagree in an
-informative way. The rank histogram rejects at 6.7e-04. The permutation test on
-the energy score returns 0.93 and the band-depth test 0.90 — and a p-value near
-*one* is itself a diagnosis, not a pass: it means the realised path is more
-central than the simulated ones, i.e. the ensemble is too dispersed as a
-trajectory. (The variogram test, at 0.56, is the one block that sees nothing
-either way.) The rejection and the near-ones point the same way. The mean model leaves predictable
-structure, that structure inflates the innovation bank, and the paths come out
-wider than the data warrants.
+informative way. The permutation test on the energy score returns 0.93 and the
+band-depth test 0.90 — and a p-value near *one* is itself a diagnosis, not a
+pass: it means the realised path is more central than the simulated ones, i.e.
+the ensemble is too dispersed as a trajectory. (The variogram test, at 0.56, is
+the one block that sees nothing either way.) The reading is that the mean model
+leaves predictable structure, that structure inflates the innovation bank, and
+the paths come out wider than the data warrants.
+
+The rank histogram rejects at 0.019, which points the same way but should not be
+leaned on: as the next block shows, a correctly sized version of that test does
+not reject here at all.
 
 Compare the bare-calendar fit, whose residual standard deviation is 70% larger:
 
@@ -283,11 +286,29 @@ t(sapply(list(dow = f_dow, full = f_full, logabs = f_la), function(f) {
 ```
 
 The over-dispersion signature is strongest exactly where the mean model is
-worst. One caveat on the first column: the pooled rank test treats ranks at
-adjacent steps within a fold as independent when they are positively dependent,
-so it is mildly liberal — under a correctly specified model it rejects 12–14% of
-the time at a nominal 5%. Read it comparatively, as above, rather than against
-0.05.
+worst. One caveat on the first column: by default the rank test pools the ranks
+of all steps of all folds and treats them as independent, when ranks at adjacent
+steps of one fold are positively dependent (the correlation is about 0.35 here).
+It is therefore liberal — under a correctly specified model it rejects 10 to 15
+per cent of the time at a nominal 5 per cent — and should be read comparatively,
+as above, rather than against 0.05. `rank_pool = "cluster"` keeps every rank but
+estimates the covariance of the bin proportions between folds, which is
+correctly sized:
+
+```{r}
+t(sapply(list(dow = f_dow, full = f_full, logabs = f_la), function(f)
+  c(steps   = calibration_tests(f, rank_pool = "steps")$rank$pval,
+    cluster = calibration_tests(f, rank_pool = "cluster")$rank$pval)))
+```
+
+The correction does not merely move the p-values, it changes what they say. The
+bare-calendar fit is poorly calibrated under either pooling, as it should be.
+But the two fits with the full calendar are no longer rejected once the
+within-fold dependence is accounted for: 0.67 and 0.47 against 0.017 and 0.019.
+Their marginal calibration is in fact acceptable, and the evidence that the
+ensembles are too wide rests on the near-one permutation and band-depth
+p-values, which are a statement about the trajectory rather than the
+marginals.
 
 ## The held-back week
 
